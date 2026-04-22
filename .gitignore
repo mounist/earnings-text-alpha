@@ -1,0 +1,33 @@
+# Claude Code 痕迹
+.claude/
+CLAUDE.md
+
+# Python 环境
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# WRDS 原始缓存(受数据协议保护,绝对不上传)
+artifacts/data/
+
+# 环境变量(如果有)
+.env
+.env.local
+
+# 日志
+*.log
+pipeline_output.log

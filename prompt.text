@@ -1,0 +1,159 @@
+You are a senior quantitative researcher. Build a complete, 
+production-quality alpha research project using REAL data 
+from WRDS (Wharton Research Data Services).
+
+=== WRDS CREDENTIALS ===
+Username: mounist
+Password: [user will enter interactively]
+Use: import wrds; db = wrds.Connection(wrds_username='mounist')
+
+=== CONFIRMED DATA ACCESS ===
+- ciq_transcripts: Capital IQ Earnings Call Transcripts ✅
+- tr_ibes: IBES Analyst EPS Estimates ✅  
+- crsp_a_stock: CRSP Stock Price Data ✅
+- comp_na_daily_all: Compustat Financials ✅
+- ff_all: Fama-French Factors ✅
+
+=== PROJECT: EarningsTextAlpha ===
+Combining FinBERT sentiment from REAL earnings call transcripts 
+with PEAD/SUE signals from REAL IBES data.
+
+=== DATA EXTRACTION (Step 1) ===
+
+**Extract from ciq_transcripts:**
+```python
+# Get earnings call transcripts 2010-2024
+transcripts = db.raw_sql("""
+    SELECT t.transcriptid, t.companyid, t.headline, 
+           t.transcriptdate, c.companyname, c.ticker,
+           tc.componenttext, tc.componentorder
+    FROM ciq.wrds_transcript_detail t
+    JOIN ciq.wrds_transcript_person tp ON t.transcriptid = tp.transcriptid  
+    JOIN ciq.ciqtranscriptcomponent tc ON t.transcriptid = tc.transcriptid
+    WHERE t.transcriptdate BETWEEN '2010-01-01' AND '2024-12-31'
+    AND tc.transcriptcomponenttypeid = 1
+    ORDER BY t.transcriptdate, t.companyid
+""")
+```
+
+**Extract from tr_ibes (SUE calculation):**
+```python
+# Actual vs estimated EPS
+ibes_actual = db.raw_sql("""
+    SELECT ticker, anndats, value as eps_actual, 
+           pdicity, curr, fpi
+    FROM ibes.actu_epsus
+    WHERE anndats BETWEEN '2010-01-01' AND '2024-12-31'
+    AND pdicity = 'QTR'
+""")
+
+ibes_estimates = db.raw_sql("""
+    SELECT ticker, fpedats, meanest, stdev, numest,
+           statpers, fpi
+    FROM ibes.statsum_epsus  
+    WHERE statpers BETWEEN '2010-01-01' AND '2024-12-31'
+    AND fpi = '6'
+""")
+```
+
+**Extract from crsp_a_stock:**
+```python
+# Daily returns for event study
+crsp_daily = db.raw_sql("""
+    SELECT permno, date, ret, prc, vol, shrout,
+           cusip, ticker
+    FROM crsp.dsf
+    WHERE date BETWEEN '2009-01-01' AND '2024-12-31'
+""")
+```
+
+**Extract from ff_all:**
+```python
+ff_factors = db.raw_sql("""
+    SELECT date, mktrf, smb, hml, umd, rf
+    FROM ff.factors_daily
+    WHERE date BETWEEN '2010-01-01' AND '2024-12-31'
+""")
+```
+
+=== SIGNAL 1: SUE FROM REAL IBES DATA ===
+- Match ibes_actual with ibes_estimates on ticker + date
+- SUE = (eps_actual - meanest) / stdev
+- Use announcement date (anndats) as event date
+- Eliminate look-ahead bias strictly
+
+=== SIGNAL 2: FINBERT ON REAL TRANSCRIPTS ===
+- Use ProsusAI/finbert from HuggingFace
+- Input: componenttext from ciq_transcripts
+- Truncate to 512 tokens (FinBERT limit)
+- sentiment_score = P(positive) - P(negative)
+- Match transcripts to IBES events by ticker + date proximity
+
+=== LINEAR ALGEBRA SECTION ===
+- Extract FinBERT [CLS] embeddings (shape: batch x 768)
+- PCA decomposition: show eigenvalues, explained variance
+- Cosine similarity between earnings events
+- Comment: explain W matrix, Q/K/V attention mechanism
+
+=== IC VALIDATION ===
+- Rank IC (Spearman) at 1W, 2W, 1M, 3M horizons
+- Bootstrap 10,000 samples for 95% CI
+- Fama-French 4-factor regression with real ff_all factors
+- Newey-West HAC standard errors
+
+=== STOCHASTIC PROCESS ===
+- GBM model: dS = μS dt + σS dW
+- Estimate μ, σ by sentiment quintile using real CRSP returns
+- Monte Carlo: 10,000 paths x 63 days
+- First-passage time analysis
+
+=== OPTIMIZATION (CVXPY) ===
+- Combine SUE + sentiment scores
+- Constrained mean-variance optimization
+- Sector-neutral constraints using Compustat SIC codes
+
+=== PORTFOLIO BACKTEST ===
+- Long Q5, Short Q1 (by combined signal)
+- Monthly rebalance, 21-day holding period
+- Walk-forward OOS: train 2010-2017, test 2018-2024
+- Benchmark: CRSP value-weighted index
+
+=== FILE STRUCTURE ===
+earnings_text_alpha/
+├── README.md
+├── requirements.txt
+├── config.py
+├── data/
+│   └── wrds_loader.py      # All WRDS queries here
+├── signals/
+│   ├── sue_signal.py
+│   ├── finbert_signal.py
+│   └── embeddings.py
+├── validation/
+│   ├── ic_analysis.py
+│   ├── factor_regression.py
+│   └── stochastic.py
+├── portfolio/
+│   ├── optimization.py
+│   └── backtest.py
+├── visualization/
+│   └── plots.py
+└── main.py
+
+=== TRANSFER LEARNING CONNECTION ===
+Add README section connecting:
+- CV project: ResNet-18 pretrained → fine-tuned on 
+  3,626 car damage images
+- NLP project: FinBERT pretrained → applied to real 
+  earnings call transcripts from ciq_transcripts
+- Same paradigm: leverage pretrained representations
+
+=== OUTPUT ===
+After completion provide:
+1. All working code files
+2. Sample results with real data metrics
+3. 3 resume bullet points with specific numbers
+
+Use seed=42, tqdm progress bars, time each major step.
+Start with wrds_loader.py first, test each query works,
+then build remaining modules.
